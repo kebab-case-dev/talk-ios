@@ -70,6 +70,55 @@ final class UIRoomTest: UITestCase {
         XCTAssertFalse(conversationStaticText.exists, "Deleted conversation is still in the conversation list")
     }
 
+    func testStatusInTitleIsUpdatedWhileChatIsOpen() throws {
+        let (app, chatNavBar) = try openOneToOneChatWithStatus("Working")
+
+        try UITestServer.setStatusMessage("In a meeting", as: .alice)
+
+        let updated = statusElement("In a meeting", in: chatNavBar).waitForExistence(timeout: TestConstants.timeoutLong)
+        keepScreenshot(of: app, named: "open-2-after-change")
+        XCTAssert(updated, "Title still shows the old status")
+    }
+
+    func testStatusInTitleIsUpdatedWhenReturningToChat() throws {
+        let (app, chatNavBar) = try openOneToOneChatWithStatus("Working")
+
+        XCUIDevice.shared.press(.home)
+        XCTAssert(app.wait(for: .runningBackground, timeout: TestConstants.timeoutShort) || app.state == .runningBackgroundSuspended)
+        try UITestServer.setStatusMessage("In a meeting", as: .alice)
+        app.activate()
+
+        let updated = statusElement("In a meeting", in: chatNavBar).waitForExistence(timeout: TestConstants.timeoutShort)
+        keepScreenshot(of: app, named: "return-2-after-change")
+        XCTAssert(updated, "Title still shows the old status")
+    }
+
+    private func openOneToOneChatWithStatus(_ status: String) throws -> (app: XCUIApplication, chatNavBar: XCUIElement) {
+        let room = try UITestServer.createOneToOneRoom(with: .alice)
+        try UITestServer.setStatusMessage(status, as: .alice)
+
+        let app = launchAndLogin()
+        waitForReady(object: app.tables.cells.staticTexts[room.name]).tap()
+
+        let chatNavBar = app.navigationBars["NextcloudTalk.ChatView"]
+        XCTAssert(statusElement(status, in: chatNavBar).waitForExistence(timeout: TestConstants.timeoutLong))
+        waitForReady(object: chatNavBar.buttons["Call options"])
+        keepScreenshot(of: app, named: "1-before-change")
+
+        return (app, chatNavBar)
+    }
+
+    private func statusElement(_ status: String, in chatNavBar: XCUIElement) -> XCUIElement {
+        return chatNavBar.textViews.matching(NSPredicate(format: "value CONTAINS %@", status)).firstMatch
+    }
+
+    private func keepScreenshot(of app: XCUIApplication, named name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func testJoinAndLeaveConversation() throws {
         // Created by another user, so we are not a participant yet
         let room = try createRoom(named: uniqueName("OpenConversationTest"), as: .alice)

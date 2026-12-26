@@ -44,6 +44,7 @@ private final class TestServerTrustDelegate: NSObject, URLSessionDelegate {
 enum UITestServer {
 
     enum RoomType: Int {
+        case oneToOne = 1
         case group = 2
     }
 
@@ -69,6 +70,17 @@ enum UITestServer {
         return TestRoom(token: token, name: name, owner: owner)
     }
 
+    // The server returns the existing conversation when there already is one
+    static func createOneToOneRoom(with user: TestUser, as owner: TestUser = .admin) throws -> TestRoom {
+        let data = try ocsRequest("POST", "\(spreedApi)/room", as: owner, body: ["roomType": RoomType.oneToOne.rawValue, "invite": user.username])
+
+        guard let token = (data as? [String: Any])?["token"] as? String else {
+            throw UITestServerError.requestFailed("Creating one-to-one room with \(user.username) returned no token")
+        }
+
+        return TestRoom(token: token, name: user.username, owner: owner)
+    }
+
     static func deleteRoom(_ room: TestRoom) throws {
         try ocsRequest("DELETE", "\(spreedApi)/room/\(room.token)", as: room.owner)
     }
@@ -91,6 +103,10 @@ enum UITestServer {
 
     static func sendMessage(_ message: String, to room: TestRoom, as user: TestUser) throws {
         try ocsRequest("POST", "\(chatApi)/chat/\(room.token)", as: user, body: ["message": message])
+    }
+
+    static func setStatusMessage(_ message: String, as user: TestUser) throws {
+        try ocsRequest("PUT", "/apps/user_status/api/v1/user_status/message/custom", as: user, body: ["message": message])
     }
 
     // Display names of all conversations the user is a participant of
