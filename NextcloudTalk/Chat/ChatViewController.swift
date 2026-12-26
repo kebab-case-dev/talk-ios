@@ -541,6 +541,7 @@ import SwiftUI
     }
 
     private var messageExpirationTimer: Timer?
+    private var userStatusTimer: Timer?
 
     public override init?(forRoom room: NCRoom, withAccount account: TalkAccount) {
         self.chatController = NCChatController(for: room)
@@ -655,6 +656,7 @@ import SwiftUI
         self.checkRetention()
 
         self.startObservingExpiredMessages()
+        self.startObservingUserStatus()
 
         // Workaround for open conversations:
         // We can't get initial chat history until we join the conversation (since we are not a participant until then)
@@ -1087,6 +1089,7 @@ import SwiftUI
         }
 
         self.startObservingExpiredMessages()
+        self.startObservingUserStatus()
     }
 
     func appWillResignActive(notification: Notification) {
@@ -1100,6 +1103,7 @@ import SwiftUI
         self.savePendingMessage()
         self.chatController.stop()
         self.messageExpirationTimer?.invalidate()
+        self.userStatusTimer?.invalidate()
         self.stopTyping(force: false)
         NCRoomsManager.shared.leaveChat(inRoom: self.room.token, forAccount: self.account)
     }
@@ -1449,6 +1453,23 @@ import SwiftUI
         }
     }
 
+    // MARK: - User status
+
+    func startObservingUserStatus() {
+        self.userStatusTimer?.invalidate()
+
+        // Only the title of one-to-one conversations shows a user status, threads show their own title
+        guard self.room.type == .oneToOne, !self.isThreadViewController,
+              NCDatabaseManager.sharedInstance().serverHasTalkCapability(.singleConvStatus, forAccountId: self.account.accountId)
+        else { return }
+
+        self.userStatusTimer = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true, block: { [weak self] _ in
+            guard let self, !self.offlineMode else { return }
+
+            self.updateRoomInformation()
+        })
+    }
+
     // MARK: - Message expiration
 
     func startObservingExpiredMessages() {
@@ -1668,6 +1689,7 @@ import SwiftUI
         self.hasStopped = true
         self.lobbyCheckTimer?.invalidate()
         self.messageExpirationTimer?.invalidate()
+        self.userStatusTimer?.invalidate()
         self.generateSummaryTimer?.invalidate()
         self.chatController.stop()
 
@@ -1765,6 +1787,7 @@ import SwiftUI
 
         if let room = notification.userInfo?["room"] as? NCRoom, room.token == self.room.token {
             self.room = room
+            self.setTitleView()
         }
 
         self.hasJoinedRoom = true
